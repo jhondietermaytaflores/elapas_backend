@@ -1,0 +1,104 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Usuario {
+  id        Int       @id @default(autoincrement())
+  nombre    String    @db.VarChar(255)
+  ci        String    @unique @db.VarChar(20)
+  password  String    // NUEVO: Contraseña encriptada
+  rol       String    @default("CIUDADANO") @db.VarChar(20) // NUEVO: 'ADMIN', 'TECNICO', 'CIUDADANO'
+  categoria String    @db.VarChar(50) 
+  direccion String
+  distrito  Int       
+  
+  medidores Medidor[]
+  facturas  Factura[]
+  cortes    Corte[]
+  @@index([ci])
+  @@index([distrito])
+}
+
+model Medidor {
+  id          Int       @id @default(autoincrement())
+  numeroSerie String    @unique @db.VarChar(100)
+  usuarioId   Int
+  activo      Boolean   @default(true)
+  
+  // Relaciones
+  usuario     Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  lecturas    Lectura[]
+}
+
+model Lectura {
+  id            Int      @id @default(autoincrement())
+  medidorId     Int
+  valor         Decimal  @db.Decimal(10, 2) // Metros cúbicos leídos
+  fecha         DateTime @default(now())
+  latitud       Float?   // Coordenadas GPS Módulo B
+  longitud      Float?
+  fotoEvidencia String?  // URL de evidencia si aplica
+  
+  // Relaciones
+  medidor       Medidor  @relation(fields: [medidorId], references: [id], onDelete: Cascade)
+}
+
+model Factura {
+  id               Int      @id @default(autoincrement())
+  usuarioId        Int
+  periodo          String   @db.VarChar(10) // Ej: '2026-04'
+  montoTotal       Decimal  @db.Decimal(10, 2)
+  consumoM3        Decimal  @db.Decimal(10, 2)
+  fechaEmision     DateTime @default(now())
+  fechaVencimiento DateTime
+  estado           String   @default("PENDIENTE") @db.VarChar(20) // 'PENDIENTE', 'PAGADA', 'VENCIDA'
+  
+  // Relaciones
+  usuario          Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  pago             Pago?
+
+  @@index([estado])
+  @@index([periodo])
+}
+
+model Pago {
+  id           Int      @id @default(autoincrement())
+  facturaId    Int      @unique
+  montoPagado  Decimal  @db.Decimal(10, 2)
+  fechaPago    DateTime @default(now())
+  metodo       String   @default("QR_SIMPLE") @db.VarChar(50)
+  qrReferencia String?  // Cadena o ID del QR
+  estado       String   @default("COMPLETADO") @db.VarChar(20) // 'PENDIENTE', 'COMPLETADO', 'RECHAZADO'
+  
+  // Relaciones
+  factura      Factura  @relation(fields: [facturaId], references: [id], onDelete: Restrict)
+
+  @@index([fechaPago])
+}
+
+model Corte {
+  id            Int      @id @default(autoincrement())
+  usuarioId     Int
+  fechaCorte    DateTime @default(now())
+  fotoEvidencia String
+  latitud       Float?
+  longitud      Float?
+  estado        String   @default("ACTIVO") @db.VarChar(20) // 'ACTIVO', 'RECONECTADO'
+  
+  // Relaciones
+  usuario       Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([estado])
+}
